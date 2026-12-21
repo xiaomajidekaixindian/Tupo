@@ -78,3 +78,6 @@ target_link_libraries(tupo_net PUBLIC tupo_base)
 
 # 引入HTTP子模块
 add_subdirectory(src/net/http)
+
+# 引入业务服务模块
+add_subdirectory(services)
