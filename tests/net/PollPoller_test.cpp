@@ -5,7 +5,7 @@
 #include <gtest/gtest.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
+#include "tupo/base/Logger.h"
 class PollPollerTest : public ::testing::Test {
 protected:
   void SetUp() override {

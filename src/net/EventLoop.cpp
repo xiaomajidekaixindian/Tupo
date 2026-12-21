@@ -2,6 +2,7 @@
 #include "tupo/base/Logger.h"
 #include "tupo/net/Poller.h"
 #include "tupo/net/poller/PollPoller.h"
+#include <stdexcept>
 #include <sys/eventfd.h>
 namespace Tupo {
 namespace net {
@@ -30,6 +31,7 @@ EventLoop::EventLoop()
   if (t_loopInThisThread != nullptr) {
     LOG_ERROR << "Another EventLoop " << t_loopInThisThread
               << " exists in this thread " << threadId_;
+    throw std::runtime_error("another EventLoop already exists in this thread");
   } else {
     t_loopInThisThread = this;
     LOG_INFO << "EventLoop created in thread " << threadId_;
