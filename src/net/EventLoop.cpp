@@ -35,8 +35,8 @@ EventLoop::EventLoop()
     LOG_INFO << "EventLoop created in thread " << threadId_;
   }
   // 跨线程唤醒
-  // wakeupChannel_->setReadCallback([this]() { this->handleRead(); });
-  // wakeupChannel_->enableReading();
+  wakeupChannel_->setReadCallback([this]() { this->handleRead(); });
+  wakeupChannel_->enableReading();
 };
 
 EventLoop::~EventLoop() {

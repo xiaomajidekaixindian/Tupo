@@ -1,8 +1,8 @@
 #pragma once
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
-#include <unordered_map>
 namespace Tupo {
 namespace net {
 /**
@@ -51,7 +51,7 @@ public:
 private:
   StatusCode statusCode_;
   std::string statusMessage_;
-  std::unordered_map<std::string, std::string> headers_;
+  std::map<std::string, std::string> headers_;
   std::string body_;
 };
 } // namespace net

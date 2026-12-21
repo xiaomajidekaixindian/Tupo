@@ -4,7 +4,13 @@
 
 namespace Tupo {
 namespace net {
-HttpContext::HttpContext() : state_(HttpRequest::kExpectRequestLine) {}
+
+namespace {
+const size_t kMaxBodyLength = 64 * 1024 * 1024;
+}
+
+HttpContext::HttpContext()
+    : state_(HttpRequest::kExpectRequestLine), scanOffset_(0) {}
 
 /**
  * 核心算法：每次都计算\r的位置，以及每行开头到\r的长度
@@ -12,15 +18,39 @@ HttpContext::HttpContext() : state_(HttpRequest::kExpectRequestLine) {}
 
 bool HttpContext::ParseRequest(Buffer *buffer, HttpRequest *request) {
 
-  const char *begin = buffer->begin();
-  const char *end = begin + buffer->readableBytes();
-
   while (state_ != HttpRequest::kGotAll) {
-    const char *crlf = std::search(begin, end, "\r\n", "\r\n" + 2);
-    if (crlf == end) {
-      // 数据不完整
+
+    const char *begin = buffer->readablePtr();
+    const char *end = begin + buffer->readableBytes();
+
+    // body 按 Content-Length 读取，不依赖 \r\n
+    if (state_ == HttpRequest::kExpectBody) {
+      size_t contentLen = 0;
+      if (!request->parseContentLength(contentLen) ||
+          contentLen > kMaxBodyLength) {
+        return false;
+      }
+      if (buffer->readableBytes() < contentLen) {
+        break; // 半包，等下次数据
+      }
+      request->setBody(std::string(begin, contentLen));
+      buffer->retrieve(contentLen);
+      state_ = HttpRequest::kGotAll;
       break;
     }
+
+    // 缓存上次扫描位置，避免分包到达时重复扫描整行
+    size_t offset = scanOffset_ < buffer->readableBytes()
+                        ? scanOffset_
+                        : buffer->readableBytes();
+    const char *searchBegin = begin + (offset > 0 ? offset - 1 : 0);
+    const char *crlf = std::search(searchBegin, end, "\r\n", "\r\n" + 2);
+    if (crlf == end) {
+      // 数据不完整
+      scanOffset_ = buffer->readableBytes();
+      break;
+    }
+    scanOffset_ = 0;
     const char *lineEnd = crlf + 2;
     size_t lineLength = crlf - begin;
 
@@ -34,7 +64,11 @@ bool HttpContext::ParseRequest(Buffer *buffer, HttpRequest *request) {
       break;
     case HttpRequest::kExpectHeaders:
       if (lineLength == 0) {
-        size_t contentLen = request->contentLength();
+        size_t contentLen = 0;
+        if (!request->parseContentLength(contentLen) ||
+            contentLen > kMaxBodyLength) {
+          return false;
+        }
         buffer->retrieve(lineEnd - begin);
 
         if (contentLen > 0) {
@@ -49,15 +83,6 @@ bool HttpContext::ParseRequest(Buffer *buffer, HttpRequest *request) {
         buffer->retrieve(lineEnd - begin);
       }
       break;
-    case HttpRequest::kExpectBody:
-
-      if (!processBody(begin, crlf, request)) {
-        return false;
-      }
-      buffer->retrieve(request->contentLength());
-      state_ = HttpRequest::kGotAll;
-    // size_t contentLen = request->contentLength();
-    // size_t bodyLen = buffer->readableBytes();
     default:
       // 未知情况
       return false;
@@ -131,8 +156,12 @@ bool HttpContext::processHeaders(const char *begin, const char *end,
 
 bool HttpContext::processBody(const char *begin, const char *end,
                               HttpRequest *request) {
-  size_t contentLen = request->contentLength();
-  if (contentLen <= 0) {
+  size_t contentLen = 0;
+  if (!request->parseContentLength(contentLen) ||
+      contentLen > kMaxBodyLength) {
+    return false;
+  }
+  if (contentLen == 0) {
     state_ = HttpRequest::kGotAll;
     return true;
   }
@@ -151,6 +180,9 @@ bool HttpContext::processBody(const char *begin, const char *end,
 }
 
 // 长连接需要更新状态
-void HttpContext::reset() { state_ = HttpRequest::kExpectRequestLine; }
+void HttpContext::reset() {
+  state_ = HttpRequest::kExpectRequestLine;
+  scanOffset_ = 0;
+}
 } // namespace net
 } // namespace Tupo

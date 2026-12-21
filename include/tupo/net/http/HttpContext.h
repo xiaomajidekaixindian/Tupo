@@ -13,6 +13,7 @@ public:
 
 private:
   HttpRequest::ParseState state_;
+  size_t scanOffset_;
 
 #ifdef NDEBUG
   bool processRequestLine(const char *begin, const char *end,

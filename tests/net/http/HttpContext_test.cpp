@@ -1,3 +1,4 @@
+#include "tupo/net/Buffer.h"
 #include "tupo/net/http/HttpContext.h"
 #include <gtest/gtest.h>
 
@@ -436,7 +437,6 @@ TEST_F(HttpContextTest, ProcessHeaders_EmptyLine) {
 TEST_F(HttpContextTest, ProcessBody_CompleteBody) {
   // 先设置 Content-Length
   request.setHeader("Content-Length", "10");
-  request.setContentLength(10);
 
   const char *data = "1234567890";
   const char *begin = data;
@@ -456,7 +456,6 @@ TEST_F(HttpContextTest, ProcessBody_CompleteBody) {
  */
 TEST_F(HttpContextTest, ProcessBody_JsonBody) {
   request.setHeader("Content-Length", "25");
-  request.setContentLength(25);
 
   const char *data = "{\"name\":\"Alice\",\"age\":25}";
   const char *begin = data;
@@ -475,7 +474,6 @@ TEST_F(HttpContextTest, ProcessBody_JsonBody) {
  */
 TEST_F(HttpContextTest, ProcessBody_ZeroContentLength) {
   request.setHeader("Content-Length", "0");
-  request.setContentLength(0);
 
   const char *data = "";
   const char *begin = data;
@@ -494,7 +492,6 @@ TEST_F(HttpContextTest, ProcessBody_ZeroContentLength) {
  */
 TEST_F(HttpContextTest, ProcessBody_NotEnoughData) {
   request.setHeader("Content-Length", "100");
-  request.setContentLength(100);
 
   const char *data = "1234567890"; // 只有 10 字节
   const char *begin = data;
@@ -513,7 +510,6 @@ TEST_F(HttpContextTest, ProcessBody_NotEnoughData) {
  */
 TEST_F(HttpContextTest, ProcessBody_ExactContentLength) {
   request.setHeader("Content-Length", "10");
-  request.setContentLength(10);
 
   const char *data = "1234567890";
   const char *begin = data;
@@ -533,7 +529,6 @@ TEST_F(HttpContextTest, ProcessBody_ExactContentLength) {
  */
 TEST_F(HttpContextTest, ProcessBody_MoreDataThanContentLength) {
   request.setHeader("Content-Length", "10");
-  request.setContentLength(10);
 
   const char *data = "1234567890ABCDEFGHIJ"; // 20 字节
   const char *begin = data;
@@ -553,7 +548,6 @@ TEST_F(HttpContextTest, ProcessBody_MoreDataThanContentLength) {
  */
 TEST_F(HttpContextTest, ProcessBody_WithSpaces) {
   request.setHeader("Content-Length", "11");
-  request.setContentLength(11);
 
   const char *data = "Hello World";
   const char *begin = data;
@@ -573,7 +567,6 @@ TEST_F(HttpContextTest, ProcessBody_WithSpaces) {
  */
 TEST_F(HttpContextTest, ProcessBody_WithNewline) {
   request.setHeader("Content-Length", "11");
-  request.setContentLength(11);
 
   const char *data = "Hello\nWorld";
   const char *begin = data;
@@ -593,7 +586,6 @@ TEST_F(HttpContextTest, ProcessBody_WithNewline) {
  */
 TEST_F(HttpContextTest, ProcessBody_ChineseCharacters) {
   request.setHeader("Content-Length", "6");
-  request.setContentLength(6);
 
   const char *data = "你好"; // UTF-8 编码下 6 字节
   const char *begin = data;
@@ -613,7 +605,6 @@ TEST_F(HttpContextTest, ProcessBody_ChineseCharacters) {
  */
 TEST_F(HttpContextTest, ProcessBody_EmptyBody) {
   request.setHeader("Content-Length", "0");
-  request.setContentLength(0);
 
   const char *data = "";
   const char *begin = data;
@@ -632,7 +623,6 @@ TEST_F(HttpContextTest, ProcessBody_EmptyBody) {
  */
 TEST_F(HttpContextTest, ProcessBody_BinaryData) {
   request.setHeader("Content-Length", "5");
-  request.setContentLength(5);
 
   // 包含 \0 的二进制数据
   char data[5] = {'H', 'e', '\0', 'l', 'o'};
@@ -669,32 +659,126 @@ TEST_F(HttpContextTest, ProcessBody_NoContentLength) {
 }
 
 /**
- * 测试目的：验证多次调用 processBody 的增量解析（数据不够时）
- * 场景：body 分两次到达
- * 第一次：只有部分数据，返回 false
- * 第二次：数据完整，返回 true
+ * 测试目的：验证数据不够时 processBody 返回 false，body 保持为空
+ * 说明：跨包累积由 Buffer 和 ParseRequest 负责，processBody 本身不保存半包
  */
 TEST_F(HttpContextTest, ProcessBody_IncrementalParsing) {
   request.setHeader("Content-Length", "20");
-  request.setContentLength(20);
 
-  // 第一次：只有 10 字节
-  const char *data1 = "1234567890";
-  const char *begin1 = data1;
-  const char *end1 = data1 + strlen(data1);
+  const char *data = "1234567890";
+  const char *begin = data;
+  const char *end = data + strlen(data);
 
-  bool result1 = context.processBody(begin1, end1, &request);
-  EXPECT_FALSE(result1);
+  bool result = context.processBody(begin, end, &request);
+  EXPECT_FALSE(result);
   EXPECT_EQ(request.body(), "");
-
-  // 第二次：又有 10 字节
-  const char *data2 = "1234567890";
-  const char *begin2 = data2;
-  const char *end2 = data2 + strlen(data2);
-
-  bool result2 = context.processBody(begin2, end2, &request);
-  EXPECT_TRUE(result2);
-  EXPECT_EQ(request.body(), "1234567890");
 }
+
+// ============ ParseRequest 集成测试 ============
+
+TEST_F(HttpContextTest, ParseRequest_Get) {
+  Buffer buffer;
+  buffer.append("GET /index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.getMethod(), HttpRequest::kGet);
+  EXPECT_EQ(request.path(), "/index.html");
+  EXPECT_EQ(buffer.readableBytes(), 0);
+}
+
+TEST_F(HttpContextTest, ParseRequest_PostJsonWithoutCrlf) {
+  Buffer buffer;
+  buffer.append("POST /api HTTP/1.1\r\nHost: localhost\r\n"
+                "Content-Length: 7\r\n\r\n{\"a\":1}");
+
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.body(), "{\"a\":1}");
+  EXPECT_EQ(buffer.readableBytes(), 0);
+}
+
+TEST_F(HttpContextTest, ParseRequest_SplitHeaderAndBody) {
+  Buffer buffer;
+  buffer.append("POST /api HTTP/1.1\r\nHost: localhost\r\n"
+                "Content-Length: 7\r\n\r\n");
+
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kExpectBody);
+  EXPECT_EQ(buffer.readableBytes(), 0);
+
+  buffer.append("{\"a\":");
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kExpectBody);
+  EXPECT_EQ(buffer.readableBytes(), 5);
+
+  buffer.append("1}");
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.body(), "{\"a\":1}");
+  EXPECT_EQ(buffer.readableBytes(), 0);
+}
+
+TEST_F(HttpContextTest, ParseRequest_LowerCaseContentLength) {
+  Buffer buffer;
+  buffer.append("POST / HTTP/1.1\r\ncontent-length: 2\r\n\r\nab");
+
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.body(), "ab");
+}
+
+TEST_F(HttpContextTest, ParseRequest_InvalidContentLength) {
+  Buffer buffer;
+  buffer.append("POST / HTTP/1.1\r\nContent-Length: abc\r\n\r\n");
+
+  EXPECT_FALSE(context.ParseRequest(&buffer, &request));
+}
+
+TEST_F(HttpContextTest, ParseRequest_EmptyContentLength) {
+  Buffer buffer;
+  buffer.append("POST / HTTP/1.1\r\nContent-Length:\r\n\r\n");
+
+  EXPECT_FALSE(context.ParseRequest(&buffer, &request));
+}
+
+TEST_F(HttpContextTest, ParseRequest_ContentLengthTooLarge) {
+  Buffer buffer;
+  buffer.append("POST / HTTP/1.1\r\nContent-Length: 67108865\r\n\r\n");
+
+  EXPECT_FALSE(context.ParseRequest(&buffer, &request));
+}
+
+TEST_F(HttpContextTest, ParseRequest_KeepAliveTwoRequests) {
+  Buffer buffer;
+  buffer.append("GET /a HTTP/1.1\r\nHost: x\r\n\r\n");
+
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.path(), "/a");
+
+  context.reset();
+  request = HttpRequest();
+
+  buffer.append("GET /b HTTP/1.1\r\nHost: x\r\n\r\n");
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.path(), "/b");
+  EXPECT_EQ(buffer.readableBytes(), 0);
+}
+TEST_F(HttpContextTest, ParseRequest_CrlfAcrossPackets) {
+  Buffer buffer;
+  buffer.append("GET / HTTP/1.1\r");
+
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kExpectRequestLine);
+
+  buffer.append("\nHost: x\r\n\r\n");
+  EXPECT_TRUE(context.ParseRequest(&buffer, &request));
+  EXPECT_EQ(context.getState(), HttpRequest::kGotAll);
+  EXPECT_EQ(request.getMethod(), HttpRequest::kGet);
+  EXPECT_EQ(request.getHeader("Host"), "x");
+}
+
 } // namespace net
 } // namespace Tupo

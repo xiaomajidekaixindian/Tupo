@@ -135,8 +135,8 @@ TEST_F(HttpResponseTest, SerializeEmptyBody) {
     
     std::string serialized = resp.serialize();
     
-    // 不应该有 Content-Length
-    EXPECT_TRUE(serialized.find("Content-Length: 0") == std::string::npos);
+    // 空消息体也要有 Content-Length
+    EXPECT_TRUE(serialized.find("Content-Length: 0") != std::string::npos);
     
     // 应该以 \r\n\r\n 结尾
     EXPECT_TRUE(serialized.find("\r\n\r\n") != std::string::npos);
@@ -217,21 +217,21 @@ TEST_F(HttpResponseTest, DefaultConnectionHeader) {
     
     std::string s = resp.serialize();
     
-    // 默认应该添加 Connection: close
-    EXPECT_TRUE(s.find("Connection: close") != std::string::npos);
+    // 默认应该添加 Connection: keep-alive
+    EXPECT_TRUE(s.find("Connection: keep-alive") != std::string::npos);
 }
 
 // ========== 测试 15：覆盖默认 Connection ==========
 TEST_F(HttpResponseTest, OverrideConnectionHeader) {
     HttpResponse resp;
     resp.setStatusCode(HttpResponse::k200Ok);
-    resp.setHeader("Connection", "keep-alive");
+    resp.setHeader("Connection", "close");
     resp.setBody("Hello");
     
     std::string s = resp.serialize();
     
-    EXPECT_TRUE(s.find("Connection: keep-alive") != std::string::npos);
-    EXPECT_FALSE(s.find("Connection: close") != std::string::npos);
+    EXPECT_TRUE(s.find("Connection: close") != std::string::npos);
+    EXPECT_FALSE(s.find("Connection: keep-alive") != std::string::npos);
 }
 
 // ========== 测试 16：只读操作 ==========

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <unordered_map>
 namespace Tupo {
@@ -37,7 +38,7 @@ public:
   void setHeader(const std::string &key, const std::string &value) {
     headers_[key] = value;
   }
-  std::string getHeader(const std::string &key) const;
+  std::optional<std::string> getHeader(const std::string &key) const;
   const std::unordered_map<std::string, std::string> &headers() const {
     return headers_;
   }
@@ -57,6 +58,8 @@ public:
 
   // 获取 Content-Length
   size_t contentLength() const;
+  // 解析 Content-Length，缺少时 length 为 0；值非法返回 false
+  bool parseContentLength(size_t &length) const;
 
 private:
   Method method_;
@@ -65,14 +68,6 @@ private:
   std::string path_;
   std::string version_;
   std::string body_;
-
-#ifdef TUPO_DEBUG
-public:
-  size_t contentLength_;
-  void setContentLength(size_t contentLength) {
-    contentLength_ = contentLength;
-  }
-#endif
 };
 } // namespace net
 } // namespace Tupo

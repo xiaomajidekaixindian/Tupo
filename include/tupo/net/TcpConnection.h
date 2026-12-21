@@ -3,6 +3,7 @@
 #include "tupo/net/Channel.h"
 #include "tupo/net/InetAddress.h"
 #include "tupo/net/Socket.h"
+#include <any>
 #include <functional>
 #include <gtest/gtest_prod.h>
 #include <memory>
@@ -11,6 +12,7 @@ namespace Tupo {
 namespace net {
 class TcpServerTest;
 class EventLoop;
+class HttpContext;
 class TcpConnection : public std::enable_shared_from_this<TcpConnection> {
 public:
   FRIEND_TEST(TcpServerTest, DataTransmissionTest);
@@ -67,6 +69,10 @@ public:
 
   EventLoop *getLoop();
 
+  void setContext(const std::any &context) { context_ = context; }
+  const std::any &getContext() const { return context_; }
+  std::any *getMutableContext() { return &context_; }
+
 private:
   void handleRead();
   void handleWrite();
@@ -85,6 +91,7 @@ private:
   std::unique_ptr<Channel> channel_;
   State state_;
   int connfd_;
+  std::any context_;
 
   std::unique_ptr<Buffer> inputBuffer_;
   std::unique_ptr<Buffer> outputBuffer_;

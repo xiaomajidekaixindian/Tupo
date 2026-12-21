@@ -49,7 +49,8 @@ void TcpConnection::send(const char *data, size_t len) {
     if (loop_->isInLoopThread()) {
       sendInLoop(data, len);
     } else {
-      loop_->runInLoop([this, data, len] { this->sendInLoop(data, len); });
+      std::string msg(data, len);
+      loop_->runInLoop([this, msg] { this->sendInLoop(msg); });
     }
   }
 }
@@ -214,5 +215,6 @@ void TcpConnection::handleClose() {
 void TcpConnection::setState(State state) { state_ = state; }
 
 EventLoop *TcpConnection::getLoop() { return loop_; }
+
 } // namespace net
 } // namespace Tupo

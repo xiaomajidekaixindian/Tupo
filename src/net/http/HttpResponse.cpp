@@ -44,13 +44,13 @@ std::string HttpResponse::serialize() const {
   oss << "\r\n";
 
   // 响应头
-  // 没有设置就自动添加，没有消息就没必要设置头了
-  if (!getHeader("Content-Length").has_value() && !body_.empty()) {
+  // 没有设置就自动添加，空消息体也要输出 0
+  if (!getHeader("Content-Length").has_value()) {
     oss << "Content-Length: " << body_.size() << "\r\n";
   }
-  // 如果没有设置Connection，默认close
+  // 没有设置 Connection，默认 keep-alive
   if (!getHeader("Connection").has_value()) {
-    oss << "Connection: close\r\n";
+    oss << "Connection: keep-alive\r\n";
   }
   for (const auto &pair : headers_) {
     oss << pair.first << ": " << pair.second << "\r\n";

@@ -32,8 +32,14 @@ public:
   void stop() { loop_->quit(); }
 
 private:
+  struct HttpSession {
+    Tupo::net::HttpContext context;
+    Tupo::net::HttpRequest request;
+  };
+
   void onConnection(const Tupo::net::TcpConnection::TcpConnectionPtr conn) {
     if (conn->getState() == Tupo::net::TcpConnection::kConnected) {
+      conn->setContext(HttpSession());
       LOG_INFO << "新连接: " << conn->getPeerAddress().toIpPort();
     } else if (conn->getState() == Tupo::net::TcpConnection::kDisconnected) {
       LOG_INFO << "连接关闭: " << conn->getPeerAddress().toIpPort();
@@ -42,20 +48,42 @@ private:
 
   void onMessage(const Tupo::net::TcpConnection::TcpConnectionPtr conn,
                  Tupo::net::Buffer &buffer) {
-    // 1. 把收到的数据拿出来
-    std::string request = buffer.retrieveAllAsString();
-    Tupo::net::HttpRequest httpRequest;
-    Tupo::net::HttpContext httpContext;
-    if (httpContext.ParseRequest(&buffer, &httpRequest)) {
+    // ★ 取引用，不是副本
+    auto &session =
+        std::any_cast<HttpSession &>(*conn->getMutableContext());
+
+    while (true) {
+      if (!session.context.ParseRequest(&buffer, &session.request)) {
+        // 返回 false = 协议错误（不是数据不够）
+        std::string bad = "HTTP/1.1 400 Bad Request\r\n"
+                          "Content-Length: 11\r\n"
+                          "Connection: close\r\n"
+                          "\r\n"
+                          "Bad Request";
+        conn->send(bad);
+        conn->shutdown();
+        return;
+      }
+
+      // ★ 数据不完整时 ParseRequest 也返回 true，必须用 state 判断
+      if (session.context.getState() != Tupo::net::HttpRequest::kGotAll) {
+        return; // 半包，等下次数据到达
+      }
+
       std::string response = "HTTP/1.1 200 OK\r\n"
                              "Content-Length: 13\r\n"
                              "Connection: keep-alive\r\n"
                              "\r\n"
                              "Hello, World!";
-
       conn->send(response);
-    } else {
-      conn->send(request);
+
+      session.context.reset(); // ★ keep-alive：复位，准备解析下一个请求
+      session.request = Tupo::net::HttpRequest();
+
+      // 处理同一个包里粘着的下一个请求
+      if (buffer.readableBytes() == 0) {
+        return;
+      }
     }
   }
 
