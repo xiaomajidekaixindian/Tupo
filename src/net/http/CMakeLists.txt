@@ -5,6 +5,9 @@ add_library(tupo_http
     HttpContext.cpp
     HttpRequest.cpp
     HttpResponse.cpp
+    HttpRouter.cpp
+    HttpServer.cpp
+    Json.cpp
 )
 
 # 链接网络库

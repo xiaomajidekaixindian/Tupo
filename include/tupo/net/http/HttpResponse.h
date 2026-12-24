@@ -25,8 +25,9 @@ public:
     k200Ok = 200,               // 成功
     k301MovedPermanently = 301, // 重定向
     k400BadRequest = 400,
-    k404NotFound = 404,           // 资源不存在
-    k500InternalServerError = 500 // 内部错误
+    k404NotFound = 404,               // 资源不存在
+    k405MethodNotAllowed = 405,       // 方法不允许
+    k500InternalServerError = 500     // 内部错误
   };
   HttpResponse();
 

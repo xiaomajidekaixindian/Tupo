@@ -91,5 +91,23 @@ size_t HttpRequest::contentLength() const {
   }
   return length;
 }
+
+std::optional<std::string>
+HttpRequest::getPathParam(const std::string &key) const {
+  auto it = pathParams_.find(key);
+  if (it == pathParams_.end()) {
+    return std::nullopt;
+  }
+  return it->second;
+}
+
+std::optional<std::string>
+HttpRequest::getQueryParam(const std::string &key) const {
+  auto it = queryParams_.find(key);
+  if (it == queryParams_.end()) {
+    return std::nullopt;
+  }
+  return it->second;
+}
 } // namespace net
 } // namespace Tupo

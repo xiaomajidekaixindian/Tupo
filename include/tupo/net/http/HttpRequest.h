@@ -27,12 +27,12 @@ public:
 
   // 设置/获取方法
   void setMethod(Method method) { method_ = method; }
-  Method getMethod() { return method_; }
+  Method getMethod() const { return method_; }
   const char *methodString() const;
 
   // 设置/获取解析状态
   void setState(ParseState state) { parseState_ = state; }
-  ParseState getState() { return parseState_; }
+  ParseState getState() const { return parseState_; }
 
   // 设置/获取请求头
   void setHeader(const std::string &key, const std::string &value) {
@@ -61,6 +61,20 @@ public:
   // 解析 Content-Length，缺少时 length 为 0；值非法返回 false
   bool parseContentLength(size_t &length) const;
 
+  // 路由解析出的路径参数
+  void setPathParam(const std::string &key, const std::string &value) {
+    pathParams_[key] = value;
+  }
+  std::optional<std::string> getPathParam(const std::string &key) const;
+  void clearPathParams() { pathParams_.clear(); }
+
+  // 查询参数
+  void setQueryParam(const std::string &key, const std::string &value) {
+    queryParams_[key] = value;
+  }
+  std::optional<std::string> getQueryParam(const std::string &key) const;
+  void clearQueryParams() { queryParams_.clear(); }
+
 private:
   Method method_;
   ParseState parseState_;
@@ -68,6 +82,8 @@ private:
   std::string path_;
   std::string version_;
   std::string body_;
+  std::unordered_map<std::string, std::string> pathParams_;
+  std::unordered_map<std::string, std::string> queryParams_;
 };
 } // namespace net
 } // namespace Tupo

@@ -1,6 +1,29 @@
 #include "tupo/net/http/HttpResponse.h"
 namespace Tupo {
 namespace net {
+
+namespace {
+bool equalsIgnoreCase(const std::string &a, const std::string &b) {
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.size(); ++i) {
+    char ca = a[i];
+    char cb = b[i];
+    if (ca >= 'A' && ca <= 'Z') {
+      ca = static_cast<char>(ca - 'A' + 'a');
+    }
+    if (cb >= 'A' && cb <= 'Z') {
+      cb = static_cast<char>(cb - 'A' + 'a');
+    }
+    if (ca != cb) {
+      return false;
+    }
+  }
+  return true;
+}
+} // namespace
+
 HttpResponse::HttpResponse() : statusCode_(k200Ok) {}
 
 std::optional<std::string>
@@ -8,6 +31,11 @@ HttpResponse::getHeader(const std::string &key) const {
   auto it = headers_.find(key);
   if (it != headers_.end()) {
     return it->second;
+  }
+  for (const auto &pair : headers_) {
+    if (equalsIgnoreCase(pair.first, key)) {
+      return pair.second;
+    }
   }
   return std::nullopt;
 }
@@ -32,6 +60,9 @@ std::string HttpResponse::serialize() const {
       break;
     case k404NotFound:
       oss << "Not Found";
+      break;
+    case k405MethodNotAllowed:
+      oss << "Method Not Allowed";
       break;
     case k500InternalServerError:
       oss << "Internal Server Error";

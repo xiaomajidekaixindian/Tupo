@@ -132,6 +132,14 @@ target_link_libraries(HttpResponse_test tupo_net tupo_http GTest::gtest GTest::g
 add_executable(HttpContext_test net/http/HttpContext_test.cpp)
 target_link_libraries(HttpContext_test tupo_net tupo_http GTest::gtest GTest::gtest_main Threads::Threads)
 
+# Json单元测试
+add_executable(Json_test net/http/Json_test.cpp)
+target_link_libraries(Json_test tupo_net tupo_http GTest::gtest GTest::gtest_main Threads::Threads)
+
+# HttpRouter单元测试
+add_executable(HttpRouter_test net/http/HttpRouter_test.cpp)
+target_link_libraries(HttpRouter_test tupo_net tupo_http GTest::gtest GTest::gtest_main Threads::Threads)
+
 # EventLoopThread单元测试
 add_executable(EventLoopThread_test net/eventloopthread/EventLoopThread_test.cpp)
 target_link_libraries(EventLoopThread_test tupo_net tupo_http GTest::gtest GTest::gtest_main Threads::Threads)
